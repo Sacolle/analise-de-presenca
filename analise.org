@@ -1,0 +1,236 @@
+* Análise de Presença
+
+C-c C-x C-v : visualize the image inline
+
+Esse arquivo serve para analisar a minha presença no mestrado no ano de 2026.
+Durante o ano, todo o dia em que eu fui a faculdade, eu me organizei via uma anotação diária.
+Usei o programa obsidian, que permite criar arquivos com um front-matter em yaml.
+Com isso, eu pude automaticamenre colocar o horário de chegada, quando criava o arquivo, e na
+hora de sair, anotava a hora.
+Dessa forma, coletei uma tabela com os dias que estive presente no vale, a hora de chegada e de saída.
+A hora de saída as vezes está omissa: me esqueci.
+Durante o começo do mês de janeiro, eu ainda não tinha começado a adotar essa estrátegia de anotação,
+então me falta os dados para esse começo.
+
+O propóstio desse documento é não só de analisar a minha presença, mas exercitar o significado dessa análise.
+É fácil para mim dizer, vou analizar os dados, mas o que isso significa? Vou ler eles? Vou fazer uns gráficos?
+A análise está a mercê das perguntas que são feitas. Não existe análise sem questionamentos claros.
+Você pode partir de um ponto não claro, mas está implicitamente respondendo perguntas que sempre responde.
+
+Tomei uma lapada seca quando, no dia 21/12/2026, meu artigo submetido ao PDP foi rejeitado. Das três reviews,
+duas delas foram de pessoas sem convicção, que acharam ok (ambivalente e aceitação fraca). Uma delas no caso
+foi curta e sincera, advinda de alguém que provavelmente é cético a minha área de pesquisa, mas ainda pertinente:
+porque daqueles resultados? Porque as curvas tomam o formato que tomam, os pontos caem abaixo ou acima das linhas de comparação.
+Uma coisa foi o que eu fiz, encontrar uma configuração que satisfizesse a pesquisa, o que ele me questionou, e me faltou apresentar,
+era o porque disso. Era o reúso do cache? Melhor antecipação dos dados? Porquê? Uma delas eu respondi, sobreposição de iterações,
+mas ainda com essa resposta, eu demonstrei que ela acontecia, não destrinchei porque ela era a razão da melhora.
+
+Enfim, essa foi a segunda rejeitção do meu tópico de pesquisa (submeti uma versão anterior ao SSCAD). É chato, mas demonstra que
+eu tenho que melhorar. Tenho que ficar triste porque se fuder é uma merda, mas tenho que melhorar.
+
+Logo, análise. Exercitarei um pouco. Hoje é vespera de natal, Santa Catarina, São Carlos. Está muito quente.
+
+* Metodologia
+
+** Os dados
+
+Fiz a extração dos dados do repositório [[https://github.com/Sacolle/schnotes][schnotes]] para um csv. Possivelmente ainda terei que ler alguns dados,
+mas o arquivo contém o caminho dos quais os dados foram estraídos.
+
+#+BEGIN_SRC R :session *R* :async yes :results output silent :exports none
+  library(tidyverse)
+  library(glue)
+  library(readr)
+  library(stringr)
+
+  data <- read_csv("./presenca.csv") |>
+    mutate(across(c(chegada, saida), hms::parse_hm)) |>
+    mutate(across(c(day, month, year), as.integer)) |>
+    mutate(
+      date = as.Date(file.path(day, month, year), "%d/%m/%Y"),
+      weekday = wday(date, label = TRUE, week_start = 1)
+    ) 
+  data
+#+END_SRC
+
+** Perguntas de Pesquisa
+
+Agora eu preciso saber quais perguntas são de intresse responder. Acho que num geral, gostaria de saber se eu fui um bom aluno de mestrado. O que isso significa? Primeiro preciso definir o que um bom aluno de mestrado faz:
+- Ele tem bastante presença.
+- Ele fica bastante tempo na faculdade.
+
+É importante destacar que eu estou falando de um aluno de mestrado hipotético, mas estou baseando em métricas que fazem sentido para mim. Eu decidi, durante o ano de 2026, de não trabalhar em casa, focando em trabalhar enquanto presente na faculdade. Por isso, acho que presença serve como um bom proxy de trabalho. Alguns detalhes que vão influenciar os resultados são o meu trabalho como professor, que serão relevantes mais a frente.
+
+Mas o que significa esse bastante. Bastante não é quantificável. Dessa forma, reformulo as perguntas para o formato:
+- Ele está presente todos os dias da semana.
+- Ele fica 8h na faculade.
+
+Acho essas duas métricas não tão realistas, mas são métricas para me basear.
+
+Além disso, acho que mais algumas coisas pontuais são características de um aluno bom.
+- Ele chega cedo (antes do intervalo da manhã 10h)
+
+Algumas outras perguntas que vem, agora do próprio repositório é:
+- Quantas tarefas eu completei por dia?
+- Quantas palavras eu anotei por dia?
+- quantas tarefas eu deixei de fazer por dia?
+
+Essas são métricas qualitativas que podem vir a explicar a minha performance durante o ano. Digo podem, pois somos humanos e talvez em um dia que trabalhei muito, eu não anotei nada (pois estava trabalhando).
+
+
+* Análise de Resultados
+
+Agora, basta ver os dados e responder as perguntas. Primeiramente, acho que cabe um gráfico para visualizar o ano interio.
+
+Os pontos vermelhos são os dias onde houve presença e as barras são a duração do tempo presente. Pode-se observar que meses como fevereiro e junho houve pouca presença, meses os quais tirei férias. Março eu estava desenvolvendo mais, mas também tinha o artigo do ERAD para eviar. Setembro e outubro foi o SSCAD e depois tive o PDP.
+
+#+BEGIN_SRC R :async yes :session *R* :exports results :results output graphics file :file outline.png
+  library(tidyverse)
+
+   plot_data <- data |>
+     mutate(
+       month = month(month, label = TRUE),
+       status = case_when(
+         is.na(chegada) ~ "no_data",
+         is.na(saida)   ~ "no_saida",
+         TRUE           ~ "permanencia"
+       ),
+       inicio = if_else(is.na(chegada), hms::hms(hours = 10), chegada),
+       fim = if_else(status == "permanencia", saida, hms::hms(hours = 18)),
+       duracao = hms::as_hms(fim - inicio)
+     ) |>
+     pivot_longer(c(inicio, duracao), names_to = "tipo", values_to = "hora") |>
+     mutate(
+       tipo = if_else(tipo == "inicio", "inicio", status),
+       tipo = factor(tipo, levels = c("permanencia", "no_saida", "no_data", "inicio"))
+     )
+
+   p <- ggplot(plot_data, aes(x = day, y = hora, fill = tipo)) +
+     geom_col() +
+     scale_fill_manual(
+       values = c(inicio = "transparent", permanencia = "steelblue",
+                  no_saida = "red", no_data = "red"),
+       guide = "none"
+     ) +
+     scale_x_continuous(breaks = c(1, 8, 15, 22, 29)) +
+     scale_y_time(
+       breaks = hms::hms(hours = seq(8, 22, 2)),
+       labels = scales::label_time("%H:%M")
+     ) +
+     coord_cartesian(ylim = c(7, 23) * 3600) +
+     facet_wrap(~ month) +
+     theme_minimal()
+
+  p
+#+END_SRC
+
+#+RESULTS:
+[[file:outline.png]]
+
+
+** Histogramas
+
+Vendo esse overview, quais foram os horários mais comuns de chegada e de saída no ano. Um aluno bom chegaria cedo. Quanto tempo eu passei na faculdade? Quais dias da semana era mais certo que eu fosse estar indo para a aula?
+
+
+#+BEGIN_SRC R :async yes :session *R* :exports results :results output graphics file :file hist.png :width 1600 :height 1000 :res 200
+  library(patchwork)
+
+    hist_data <- data |>
+      mutate(
+        month = month(month, label = TRUE),
+        permanencia = hms::as_hms(saida - chegada)
+      )
+
+  hist_plot <- function(d, attr){
+    ggplot(d, aes(x = {{ attr }} )) +
+      geom_histogram(binwidth = 1800, boundary = 0, colour = "white") + 
+      scale_y_continuous(breaks = c(1:15 * 2)) +
+      scale_x_time(
+        breaks = hms::as_hms(seq(0, 24 * 3600, by = 1800)),
+        labels = scales::label_time("%H:%M")
+      ) +
+      theme_minimal() +
+      theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  }
+
+  (hist_plot(hist_data, chegada) + hist_plot(hist_data, saida)) / (hist_plot(hist_data, permanencia))
+#+END_SRC
+
+#+RESULTS:
+[[file:hist.png]]
+
+
+
+#+BEGIN_SRC R :async yes :session *R* :exports results :results output graphics file :file month_data.png :width 1600 :height 1000 :res 200
+  plot_month <- function(attr){
+    ggplot(hist_data, aes(x = month, y = {{ attr}} )) +
+      geom_boxplot() +
+      #facet_wrap(~ month, scales = "free_x") +
+      theme_minimal()
+      #theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  }
+
+  (plot_month(chegada) + plot_month(saida)) / plot_month(permanencia)
+#+END_SRC
+
+#+RESULTS:
+[[file:month_data.png]]
+
+
+
+O horário de saída foi muito amis consistente que o horário de chegada, principalmente no começo do mês. Isso provavelmente se deve ao meu trabalho como professor, que no primeiro semestre do ano ocorria de segunda a quinta, das 15h30 as 17h10. Podemos observar o histograma abaixo mostra exatamente isso, com o meu horário de saída sendo mais consistente no primeiro semestre. Abaixo dele também temos o horário de saída médio no semestre por dia da semana. No segundo semestre do ano, lecionei terça e quinta das 13h30 até as 17h10.
+
+
+#+BEGIN_SRC R :async yes :session *R* :exports results :results output graphics file :file semester_data.png :width 600 :height 400 :res 100
+  semester <- data |>
+    mutate(sem = if_else(month < 8, "Primeiro", "Segundo"))
+
+  sem_plot <- hist_plot(semester , saida) + facet_wrap(~ sem)
+
+  sem_plot
+#+END_SRC
+
+#+RESULTS:
+[[file:semester_data.png]]
+
+
+#+BEGIN_SRC R :async yes :session *R* :exports results :results output graphics file :file weekday_data.png :width 600 :height 400 :res 100
+  semester <- data |>
+    mutate(sem = if_else(month < 8, "Primeiro", "Segundo")) |>
+    filter(!(weekday %in% c("sab", "dom"))) #|>
+    #pivot_longer(c(chegada, saida), names_to = "tipo", values_to = "hora")
+
+  plot_weekday <- function(attr){
+    ggplot(semester, aes(x = weekday, y = {{ attr }} )) +
+      facet_wrap(~ sem) +
+      geom_boxplot() +
+      theme_minimal()
+  }
+
+  plot_weekday(chegada) / plot_weekday(saida)
+
+#+END_SRC
+
+#+RESULTS:
+[[file:weekday_data.png]]
+
+
+
+#+BEGIN_SRC R :async yes :session *R* :exports results :results output graphics file :file weekday_avg.png :width 600 :height 400 :res 100
+  #semester_avg <- semester |>
+    #mutate(
+    #  chegada_mean = 
+    #)
+
+  plot_weekday_avg <- function(attr){
+    ggplot(semester, aes(x = weekday, y = {{ attr }}, color = sem )) +
+      #stat_summary(fun = mean, geom = "point") + 
+      geom_jitter(width = 0.2) +
+      theme_minimal()
+  }
+  plot_weekday_avg(chegada)
+#+END_SRC
+
+#+RESULTS:
+[[file:weekday_avg.png]]
